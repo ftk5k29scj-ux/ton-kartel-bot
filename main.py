@@ -138,28 +138,26 @@ def custom_amount(message):
         return
 
     if amount < 50:
-        bot.send_message(message.chat.id, "Минимальная сумма — 50 звёзд. Попробуйте ещё раз.")
+        bot.send_message(message.chat.id, "Минимум — 50 звёзд.")
         return
 
     waiting_for_amount.discard(user_id)
-user = message.from_user
-username = f"@{user.username}" if user.username else "не указан"
+    user = message.from_user
+    username = f"@{user.username}" if user.username else "не указан"
 
     bot.send_message(
         ADMIN_ID,
-        "🛒 Новая заявка TON KARTEL\n\n"
+        f"Новая заявка TON KARTEL\n"
         f"Количество: {amount} звёзд\n"
-        "Стоимость: уточняется администратором\n"
         f"Покупатель: {username}\n"
         f"Telegram ID: {user.id}"
     )
 
     bot.send_message(
         message.chat.id,
-        f"✅ Заявка на {amount} звёзд отправлена.\n"
-        "Стоимость подтвердит поддержка @tonkartel."
+        f"Заявка на {amount} звёзд отправлена. "
+        "Стоимость уточнит поддержка @tonkartel."
     )
-
 if __name__ == "__main__":
     print("TON KARTEL bot is running")
     bot.infinity_polling(
