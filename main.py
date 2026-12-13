@@ -20,6 +20,13 @@ except ValueError:
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
+START_CAPTION = (
+    "⭐️ TON KARTEL — покупка звёзд Telegram\n\n"
+    "✅ Быстро и надёжно\n"
+    "✅ Цена от 1.3₽ за звезду\n"
+    "✅ Минимальный заказ — 50 звёзд\n\n"
+    "👇 Выберите пакет или укажите своё количество:"
+)
 # Цены в рублях
 PACKAGES = {
     50: 65,
