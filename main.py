@@ -142,7 +142,7 @@ def custom_amount(message):
         return
 
     waiting_for_amount.discard(user_id)
-    user = message.from_user
+user = message.from_user
 username = f"@{user.username}" if user.username else "не указан"
 
     bot.send_message(
