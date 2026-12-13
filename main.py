@@ -45,28 +45,20 @@ waiting_for_amount = set()
 def make_start_keyboard():
     keyboard = types.InlineKeyboardMarkup(row_width=2)
 
-    buttons = [
-        types.InlineKeyboardButton(
+    for amount, price in PACKAGES.items():
+        button = types.InlineKeyboardButton(
             text=f"⭐ {amount} звёзд • {price}₽",
             callback_data=f"buy:{amount}"
         )
-        for amount, price in PACKAGES.items()
-    ]
+        keyboard.add(button)
 
-    keyboard.add(@id58222140 (*buttons))
-    keyboard.add(
-        types.InlineKeyboardButton(
-            text="🖊️ Укажите своё количество",
-            callback_data="custom_amount"
-        )
+    custom_button = types.InlineKeyboardButton(
+        text="🖊️ Укажите своё количество",
+        callback_data="custom_amount"
     )
+    keyboard.add(custom_button)
+
     return keyboard
-
-START_CAPTION = (
-    "💫 Выберите пакет ниже или укажите своё количество:\n\n"
-    "📌 Минимальная сумма покупки — 50 звёзд"
-)
-
 @bot.message_handler(commands=["start"])
 def start(message):
     waiting_for_amount.discard(message.from_user.id)
