@@ -1,250 +1,177 @@
 import os
+from pathlib import Path
+
 import telebot
 from telebot import types
 
-# Railway Variables:
-# BOT_TOKEN = token from @BotFather
-# ADMIN_ID = your numeric Telegram user ID
-
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-ADMIN_ID_VALUE = os.getenv("ADMIN_ID")
+ADMIN_ID_RAW = os.getenv("ADMIN_ID")
 
 if not BOT_TOKEN:
-    raise RuntimeError("Не задана переменная BOT_TOKEN в Railway Variables.")
+    raise RuntimeError("Не задана переменная BOT_TOKEN в Railway Variables")
 
-if not ADMIN_ID_VALUE or not ADMIN_ID_VALUE.isdigit():
-    raise RuntimeError("Не задана корректная числовая переменная ADMIN_ID в Railway Variables.")
+if not ADMIN_ID_RAW:
+    raise RuntimeError("Не задана переменная ADMIN_ID в Railway Variables")
 
-ADMIN_ID = int(ADMIN_ID_VALUE)
+try:
+    ADMIN_ID = int(ADMIN_ID_RAW)
+except ValueError:
+    raise RuntimeError("ADMIN_ID должен быть числовым Telegram ID")
+
 bot = telebot.TeleBot(BOT_TOKEN)
 
+# Цены в рублях
 PACKAGES = {
-    50: 72,
-    75: 108,
-    100: 145,
-    150: 217,
-    250: 350,
-    350: 490,
-    500: 700,
-    750: 1050,
-    1000: 1350,
-    1500: 2025,
-    2500: 3375,
-    5000: 6750,
-    10000: 13500,
+    50: 65,
+    75: 97,
+    100: 130,
+    150: 194,
+    250: 323,
+    350: 452,
+    500: 646,
+    750: 969,
+    1000: 1292,
+    1500: 1938,
+    2500: 3229,
+    5000: 6458,
+    10000: 12916,
 }
 
+PHOTO_PATH = Path(__file__).with_name("IMG_2996.jpeg")
 
-def get_recipient(user):
-    if user.username:
-        return f"@{user.username}"
-    return f"{user.first_name} (Telegram ID: {user.id})"
+# Храним пользователей, которые сейчас вводят своё количество
+waiting_for_amount = set()
 
-
-def build_packages_keyboard():
+def make_start_keyboard():
     keyboard = types.InlineKeyboardMarkup(row_width=2)
+
     buttons = [
         types.InlineKeyboardButton(
-            f"{amount} ⭐ • {price}₽",
-            callback_data=f"pack:{amount}"
+            text=f"⭐ {amount} звёзд • {price}₽",
+            callback_data=f"buy:{amount}"
         )
         for amount, price in PACKAGES.items()
     ]
-    keyboard.add(*buttons)
+
+    keyboard.add(@id58222140 (*buttons))
     keyboard.add(
         types.InlineKeyboardButton(
-            "✏️ Укажите своё количество",
-            callback_data="custom"
+            text="🖊️ Укажите своё количество",
+            callback_data="custom_amount"
         )
     )
     return keyboard
 
+START_CAPTION = (
+    "💫 Выберите пакет ниже или укажите своё количество:\n\n"
+    "📌 Минимальная сумма покупки — 50 звёзд"
+)
 
 @bot.message_handler(commands=["start"])
 def start(message):
-    recipient = get_recipient(message.from_user)
-    text = (
-        f"Получатель: {recipient}\n\n"
-        "💫 Выберите пакет ниже или введите своё количество:\n\n"
-        "📌 Минимальная сумма покупки — от 50 звёзд"
-    )
-    bot.send_message(
-        message.chat.id,
-        text,
-        reply_markup=build_packages_keyboard()
-    )
+    waiting_for_amount.discard(message.from_user.id)
+    keyboard = make_start_keyboard()
 
+    if PHOTO_PATH.is_file():
+        with PHOTO_PATH.open("rb") as photo:
+            bot.send_photo(
+                message.chat.id,
+                photo,
+                caption=START_CAPTION,
+                reply_markup=keyboard
+            )
+    else:
+        bot.send_message(
+            message.chat.id,
+            START_CAPTION + "\n\n⚠️ Фото не найдено. Проверьте файл IMG_2996.jpeg в GitHub.",
+            reply_markup=keyboard
+        )
 
 @bot.message_handler(commands=["help"])
 def help_command(message):
     bot.send_message(
         message.chat.id,
-        "Если возникли сложности, напишите нам: @tonkartel"
+        "Если возникли сложности, напишите в поддержку: @tonkartel"
     )
 
-
-def create_order(user, chat_id, amount, price_text):
-    recipient = get_recipient(user)
-    username = f"@{user.username}" if user.username else "нет username"
-
-    admin_text = (
-        "🛒 НОВАЯ ЗАЯВКА TON KARTEL\n\n"
-        f"👤 Покупатель: {username}\n"
-        f"🆔 Telegram ID: {user.id}\n"
-        f"🎯 Получатель: {recipient}\n"
-        f"⭐ Количество: {amount}\n"
-        f"💰 Цена по прайсу: {price_text}\n\n"
-        "Оплата и выдача пока обрабатываются вручную. "
-        "Проверьте оплату самостоятельно перед выполнением заказа."
-    )
-
-    try:
-        bot.send_message(ADMIN_ID, admin_text)
-    except Exception:
-        bot.send_message(
-            chat_id,
-            "Не удалось отправить заявку администратору. "
-            "Пожалуйста, напишите @tonkartel."
-        )
-        return
-
-    bot.send_message(
-        chat_id,
-        "✅ Заявка отправлена администратору!\n\n"
-        "Ожидайте, пожалуйста, ответа от @tonkartel.\n"
-        "Не отправляйте оплату, пока администратор не подтвердит способ и реквизиты."
-    )
-
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith("pack:"))
-def select_package(call):
+@bot.callback_query_handler(func=lambda call: call.data.startswith("buy:"))
+def buy_package(call):
     try:
         amount = int(call.data.split(":", 1)[1])
         price = PACKAGES[amount]
     except (ValueError, KeyError):
-        bot.answer_callback_query(call.id, "Пакет не найден.")
+        bot.answer_callback_query(call.id, "Не удалось определить пакет.")
         return
 
-    bot.answer_callback_query(call.id)
+    user = call.from_user
+    username = f"@{user.username}" if user.username else "не указан"
 
-    keyboard = types.InlineKeyboardMarkup()
-    keyboard.add(
-        types.InlineKeyboardButton(
-            "📩 Оставить заявку",
-            callback_data=f"order:{amount}"
-        )
+    bot.send_message(
+        ADMIN_ID,
+        "🛒 Новая заявка TON KARTEL\n\n"
+        f"Пакет: {amount} звёзд\n"
+        f"Стоимость: {price}₽\n"
+        f"Покупатель: {username}\n"
+        f"Telegram ID: {user.id}"
     )
 
+    bot.answer_callback_query(call.id, "Заявка отправлена!")
     bot.send_message(
         call.message.chat.id,
-        f"⭐ Количество: {amount}\n"
-        f"💰 Стоимость по прайсу: {price}₽\n\n"
-        "Нажмите кнопку ниже, чтобы отправить заявку.",
-        reply_markup=keyboard
+        f"✅ Заявка на {amount} звёзд за {price}₽ отправлена.\n"
+        "Для завершения заказа дождитесь сообщения от поддержки @tonkartel."
     )
 
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith("order:"))
-def submit_package_order(call):
-    try:
-        amount = int(call.data.split(":", 1)[1])
-        price = PACKAGES[amount]
-    except (ValueError, KeyError):
-        bot.answer_callback_query(call.id, "Пакет не найден.")
-        return
-
-    bot.answer_callback_query(call.id, "Заявка отправляется…")
-    create_order(
-        user=call.from_user,
-        chat_id=call.message.chat.id,
-        amount=amount,
-        price_text=f"{price}₽"
-    )
-
-
-@bot.callback_query_handler(func=lambda call: call.data == "custom")
+@bot.callback_query_handler(func=lambda call: call.data == "custom_amount")
 def ask_custom_amount(call):
+    waiting_for_amount.add(call.from_user.id)
     bot.answer_callback_query(call.id)
-    prompt = bot.send_message(
+    bot.send_message(
         call.message.chat.id,
-        "✏️ Введите количество звёзд числом (минимум 50).\n"
-        "Для отмены отправьте /cancel."
+        "✏️ Введите количество звёзд (минимум 50):"
     )
-    bot.register_next_step_handler(prompt, handle_custom_amount)
 
+@bot.message_handler(
+    func=lambda message: message.from_user.id in waiting_for_amount,
+    content_types=["text"]
+)
+def custom_amount(message):
+    user_id = message.from_user.id
+    raw_amount = message.text.strip().replace(" ", "")
 
-@bot.message_handler(commands=["cancel"])
-def cancel(message):
-    bot.send_message(message.chat.id, "Ввод количества отменён.")
-
-
-def handle_custom_amount(message):
-    if not message.text:
-        prompt = bot.send_message(message.chat.id, "Введите количество цифрами.")
-        bot.register_next_step_handler(prompt, handle_custom_amount)
+    try:
+        amount = int(raw_amount)
+    except ValueError:
+        bot.send_message(message.chat.id, "Введите количество целым числом.")
         return
 
-    value = message.text.strip()
-
-    if value.startswith("/") and value.lower() == "/cancel":
-        cancel(message)
-        return
-
-    if not value.isdigit():
-        prompt = bot.send_message(
-            message.chat.id,
-            "❌ Нужно ввести целое число. Попробуйте ещё раз или отправьте /cancel."
-        )
-        bot.register_next_step_handler(prompt, handle_custom_amount)
-        return
-
-    amount = int(value)
     if amount < 50:
-        prompt = bot.send_message(
-            message.chat.id,
-            "❌ Минимальная сумма — 50 звёзд. Введите число ещё раз или /cancel."
-        )
-        bot.register_next_step_handler(prompt, handle_custom_amount)
+        bot.send_message(message.chat.id, "Минимальная сумма — 50 звёзд. Попробуйте ещё раз.")
         return
 
-    keyboard = types.InlineKeyboardMarkup()
-    keyboard.add(
-        types.InlineKeyboardButton(
-            "📩 Оставить заявку",
-            callback_data=f"customorder:{amount}"
-        )
+    waiting_for_amount.discard(user_id)
+    user = message.from_user
+username = f"@{user.username}" if user.username else "не указан"
+
+    bot.send_message(
+        ADMIN_ID,
+        "🛒 Новая заявка TON KARTEL\n\n"
+        f"Количество: {amount} звёзд\n"
+        "Стоимость: уточняется администратором\n"
+        f"Покупатель: {username}\n"
+        f"Telegram ID: {user.id}"
     )
 
     bot.send_message(
         message.chat.id,
-        f"⭐ Количество: {amount}\n"
-        "💰 Стоимость уточнит администратор.\n\n"
-        "Нажмите кнопку ниже, чтобы отправить заявку.",
-        reply_markup=keyboard
+        f"✅ Заявка на {amount} звёзд отправлена.\n"
+        "Стоимость подтвердит поддержка @tonkartel."
     )
-
-
-@bot.callback_query_handler(func=lambda call: call.data.startswith("customorder:"))
-def submit_custom_order(call):
-    try:
-        amount = int(call.data.split(":", 1)[1])
-    except ValueError:
-        bot.answer_callback_query(call.id, "Некорректное количество.")
-        return
-
-    if amount < 50:
-        bot.answer_callback_query(call.id, "Минимум 50 звёзд.")
-        return
-
-    bot.answer_callback_query(call.id, "Заявка отправляется…")
-    create_order(
-        user=call.from_user,
-        chat_id=call.message.chat.id,
-        amount=amount,
-        price_text="уточнить у администратора"
-    )
-
 
 if __name__ == "__main__":
-    print("TON KARTEL bot is starting...")
-    bot.infinity_polling(skip_pending=True, timeout=30, long_polling_timeout=30)
+    print("TON KARTEL bot is running")
+    bot.infinity_polling(
+        skip_pending=True,
+        timeout=30,
+        long_polling_timeout=30
+    )
