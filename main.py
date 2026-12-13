@@ -18,7 +18,7 @@ try:
 except ValueError:
     raise RuntimeError("ADMIN_ID должен быть числовым Telegram ID")
 
-bot = telebot.TeleBot(BOT_TOKEN)
+bot = telebot.TeleBot(9170079934:AAEhzBlxYdL0BAnZ_MmQpWCi2qHKAWUcgR4)
 
 # Цены в рублях
 PACKAGES = {
